@@ -1,27 +1,13 @@
 ---
-- name: Set KexAlgorithms
-  lineinfile:
-    path: /etc/ssh/sshd_config
-    insertafter: "^# Ciphers and keying"
-    regexp: "^KexAlgorithms"
-    line: "KexAlgorithms {{ sshd_available_settings[sshd_use_settings].KexAlgorithms|join(',') }}"
+- name: Set the selected SSH algorithms in the main configuration
+  ansible.builtin.lineinfile:
+    path: "{{ sshd_config_directory }}/sshd_config"
+    insertbefore: '^[ \t]*Match[ \t]+'
+    firstmatch: true
+    regexp: '(?i)^[ \t]*{{ sshd_algorithm_directive }}[ \t]+'
+    line: "{{ sshd_algorithm_directive }} {{ sshd_enabled_algorithms[sshd_algorithm_directive] | join(',') }}"
+  loop: "{{ sshd_algorithm_directives }}"
+  loop_control:
+    loop_var: sshd_algorithm_directive
   notify:
-    - restart ssh
-
-- name: Set Ciphers
-  lineinfile:
-    path: /etc/ssh/sshd_config
-    insertafter: "^KexAlgorithms"
-    regexp: "^Ciphers"
-    line: "Ciphers {{ sshd_available_settings[sshd_use_settings].Ciphers|join(',') }}"
-  notify:
-    - restart ssh
-
-- name: Set MACs
-  lineinfile:
-    path: /etc/ssh/sshd_config
-    insertafter: "^Ciphers"
-    regexp: "^MACs"
-    line: "MACs {{ sshd_available_settings[sshd_use_settings].MACs|join(',') }}"
-  notify:
-    - restart ssh
+    - Apply SSH configuration

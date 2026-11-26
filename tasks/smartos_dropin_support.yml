@@ -1,0 +1,35 @@
+---
+- name: Inspect the active and persistent SmartOS SSH directories
+  ansible.builtin.stat:
+    path: "{{ item }}"
+    follow: true
+    get_checksum: false
+  loop:
+    - "{{ sshd_config_directory }}"
+    - "{{ sshd_smartos_persistent_config_directory }}"
+  register: sshd_smartos_config_directories
+
+- name: Check whether the SmartOS sshd accepts a drop-in Include
+  vars:
+    sshd_active_config_directory: "{{ sshd_smartos_config_directories.results[0].stat }}"
+    sshd_persistent_config_directory: "{{ sshd_smartos_config_directories.results[1].stat }}"
+  ansible.builtin.command:
+    argv:
+      - "{{ sshd_binary }}"
+      - -t
+      - -f
+      - /dev/stdin
+    stdin: |
+      Include {{ sshd_config_directory }}/sshd_config.d/*.conf
+      Include {{ sshd_config_directory }}/sshd_config
+  changed_when: false
+  failed_when: false
+  check_mode: false
+  register: sshd_smartos_include_check
+  when:
+    - sshd_active_config_directory.isdir | default(false)
+    - sshd_persistent_config_directory.isdir | default(false)
+    - sshd_active_config_directory.writeable
+    - sshd_persistent_config_directory.writeable
+    - sshd_active_config_directory.dev == sshd_persistent_config_directory.dev
+    - sshd_active_config_directory.inode == sshd_persistent_config_directory.inode

@@ -1,6 +1,42 @@
 ---
 
-- import_tasks: ciphers.yml
-- import_tasks: key_types.yml
-- import_tasks: moduli.yml
-- import_tasks: identity.yml
+- name: Gather OS facts when needed
+  ansible.builtin.setup:
+    gather_subset:
+      - '!all'
+  when: ansible_facts['distribution'] is undefined or ansible_facts['os_family'] is undefined
+
+- name: Check whether SmartOS supports persistent SSH drop-ins
+  ansible.builtin.import_tasks: smartos_dropin_support.yml
+  when: ansible_facts['distribution'] == 'SmartOS'
+
+- name: Configure the SSH server
+  vars:
+    sshd_algorithm_directives:
+      - KexAlgorithms
+      - Ciphers
+      - MACs
+    sshd_use_dropin: >-
+      {{ ansible_facts['distribution'] == 'Ubuntu' or
+         (ansible_facts['distribution'] == 'SmartOS' and sshd_smartos_include_check.rc | default(1) == 0) }}
+  block:
+    - ansible.builtin.import_tasks: algorithms.yml
+
+    - name: Configure the SSH policy through a drop-in
+      ansible.builtin.import_tasks: dropin.yml
+      vars:
+        sshd_dropin_name: 00-sunfox.conf
+        sshd_dropin_content: "{{ lookup('ansible.builtin.template', 'sshd_config.j2') }}"
+        sshd_dropin_directives: >-
+          (?:KexAlgorithms|Ciphers|MACs{% if ansible_facts['os_family'] == 'Debian' %}|DebianBanner{% endif %})[ \t]+[^\n]*|HostKey[ \t]+(?:{{ sshd_key_directory | regex_escape }}|/etc/ssh)/ssh_host_(?:{{ sshd_key_types | map('regex_escape') | join('|') }})_key[ \t]*(?:#[^\n]*)?
+        sshd_dropin_notify: Apply SSH configuration
+      when: sshd_use_dropin
+
+    - name: Configure SSH directly when drop-ins are unavailable
+      when: not sshd_use_dropin
+      block:
+        - ansible.builtin.import_tasks: ciphers.yml
+        - ansible.builtin.import_tasks: key_types.yml
+        - ansible.builtin.import_tasks: identity.yml
+
+    - ansible.builtin.import_tasks: moduli.yml

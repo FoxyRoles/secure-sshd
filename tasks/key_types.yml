@@ -1,18 +1,20 @@
 ---
 - name: Enable keys
-  lineinfile:
-    path: /etc/ssh/sshd_config
-    regexp: "^#?HostKey /etc/ssh/ssh_host_{{ item }}_key"
+  ansible.builtin.lineinfile:
+    path: "{{ sshd_config_directory }}/sshd_config"
+    regexp: '^#?HostKey (?:/etc/ssh|{{ sshd_key_directory | regex_escape }})/ssh_host_{{ item | regex_escape }}_key$'
     line: "HostKey {{ sshd_key_directory }}/ssh_host_{{ item }}_key"
+    insertbefore: '^[ \t]*Match[ \t]+'
+    firstmatch: true
   loop: "{{ sshd_key_types | intersect(sshd_allowed_key_types) }}"
   notify:
-    - restart ssh
+    - Apply SSH configuration
 
 - name: Disable keys
-  lineinfile:
-    path: /etc/ssh/sshd_config
-    regexp: "^#?HostKey {{ sshd_key_directory }}/ssh_host_{{ item }}_key"
+  ansible.builtin.lineinfile:
+    path: "{{ sshd_config_directory }}/sshd_config"
+    regexp: '^#?HostKey (?:/etc/ssh|{{ sshd_key_directory | regex_escape }})/ssh_host_{{ item | regex_escape }}_key$'
     state: absent
   loop: "{{ sshd_key_types | difference(sshd_allowed_key_types) }}"
   notify:
-    - restart ssh
+    - Apply SSH configuration

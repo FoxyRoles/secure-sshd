@@ -1,15 +1,19 @@
 ---
-- name: Check for weak Diffie-Hellman moduli
-  command: "awk '$5 < 3071' {{ sshd_config_directory }}/moduli"
-  register: weak_moduli
-  changed_when: false
+- name: Check for the SSH moduli file
+  ansible.builtin.stat:
+    path: "{{ sshd_config_directory }}/moduli"
+  register: sshd_moduli
 
-- name: Filter out weak Diffie-Hellman moduli
-  shell: "awk '$5 >= 3071' {{ sshd_config_directory }}/moduli > {{ sshd_config_directory }}/moduli.tmp"
-  when: weak_moduli.stdout != ""
+- name: Filter weak Diffie-Hellman moduli
+  when: sshd_moduli.stat.exists
+  block:
+    - name: Read the SSH moduli file
+      ansible.builtin.slurp:
+        src: "{{ sshd_config_directory }}/moduli"
+      register: sshd_moduli_file
 
-- name: Remove weak Diffie-Hellman moduli
-  command: "mv {{ sshd_config_directory }}/moduli.tmp {{ sshd_config_directory }}/moduli"
-  when: weak_moduli.stdout != ""
-  notify:
-    - restart ssh
+    - name: Keep comments and moduli that meet the profile minimum
+      ansible.builtin.template:
+        src: moduli.j2
+        dest: "{{ sshd_config_directory }}/moduli"
+      notify: Apply SSH configuration

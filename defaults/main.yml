@@ -12,19 +12,28 @@ sshd_allowed_key_types:
 
 sshd_config_directory: "{{ sshd_distro_settings[ansible_facts['distribution']].config_directory | default('/etc/ssh') }}"
 sshd_key_directory: "{{ sshd_distro_settings[ansible_facts['distribution']].key_directory | default('/etc/ssh') }}"
+sshd_binary: "{{ sshd_distro_settings[ansible_facts['distribution']].binary | default('/usr/sbin/sshd') }}"
+sshd_smartos_persistent_config_directory: /usbkey/ssh
 
 sshd_use_settings: mozilla_modern
+sshd_moduli_min_size: "{{ sshd_available_settings[sshd_use_settings].moduli_min_size | default(3071) }}"
 
-# https://infosec.mozilla.org/guidelines/openssh
+# Profiles adapted from https://infosec.mozilla.org/guidelines/openssh
 sshd_available_settings:
   mozilla_modern:
-    KexAlgorithms:
+    KexAlgorithms: &sshd_kex_algorithms
+      # Post-quantum hybrid algorithms
+      - mlkem768x25519-sha256
+      - mlkem768nistp256-sha256
+      - sntrup761x25519-sha512
+      - sntrup761x25519-sha512@openssh.com
+      # Classical fallback
+      - curve25519-sha256
       - curve25519-sha256@libssh.org
       - ecdh-sha2-nistp521
       - ecdh-sha2-nistp384
       - ecdh-sha2-nistp256
-      - diffie-hellman-group-exchange-sha256
-    Ciphers:
+    Ciphers: &sshd_ciphers
       - chacha20-poly1305@openssh.com
       - aes256-gcm@openssh.com
       - aes128-gcm@openssh.com
@@ -35,22 +44,19 @@ sshd_available_settings:
       - hmac-sha2-512-etm@openssh.com
       - hmac-sha2-256-etm@openssh.com
       - umac-128-etm@openssh.com
-      - hmac-sha2-512
-      - hmac-sha2-256
-      - umac-128@openssh.com
     moduli_min_size: 3071
   mozilla_intermediate:
-    KexAlgorithms:
-      - diffie-hellman-group-exchange-sha256
+    KexAlgorithms: *sshd_kex_algorithms
+    Ciphers: *sshd_ciphers
     MACs:
+      - hmac-sha2-512-etm@openssh.com
+      - hmac-sha2-256-etm@openssh.com
+      - umac-128-etm@openssh.com
       - hmac-sha2-512
       - hmac-sha2-256
-    Ciphers:
-      - aes256-ctr
-      - aes192-ctr
-      - aes128-ctr
     moduli_min_size: 2047
 
 sshd_distro_settings:
   SmartOS:
     key_directory: /var/ssh
+    binary: /usr/lib/ssh/sshd

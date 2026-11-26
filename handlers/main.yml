@@ -1,5 +1,18 @@
 ---
-- name: restart ssh
-  service:
+- name: Validate the complete SSH configuration
+  ansible.builtin.command:
+    argv:
+      - "{{ sshd_binary }}"
+      - -t
+      - -f
+      - "{{ sshd_config_directory }}/sshd_config"
+  changed_when: false
+  register: sshd_config_validation
+  listen: Apply SSH configuration
+
+- name: Restart SSH after validating the configuration
+  ansible.builtin.service:
     name: ssh
     state: restarted
+  when: sshd_config_validation.rc | default(1) == 0
+  listen: Apply SSH configuration

@@ -1,0 +1,48 @@
+---
+- name: Manage the SSH drop-in and its include
+  vars:
+    sshd_dropin_directory: "{{ sshd_config_directory }}/sshd_config.d"
+    sshd_main_config: "{{ sshd_config_directory }}/sshd_config"
+    sshd_dropin_glob: "{{ sshd_dropin_directory }}/*.conf"
+    sshd_include_pattern: '(?im)^[ \t]*Include[ \t]+{{ sshd_dropin_glob | regex_escape }}[ \t]*(?:#.*)?$'
+  block:
+    - name: Ensure SSH drop-in directory exists
+      ansible.builtin.file:
+        path: "{{ sshd_dropin_directory }}"
+        state: directory
+        mode: '0755'
+
+    - name: Write the SSH policy drop-in
+      ansible.builtin.copy:
+        content: "{{ sshd_dropin_content }}"
+        dest: "{{ sshd_dropin_directory }}/{{ sshd_dropin_name }}"
+        mode: '0644'
+        validate: "{{ sshd_binary }} -t -f %s"
+      notify: "{{ sshd_dropin_notify }}"
+
+    - name: Read the main SSH configuration
+      ansible.builtin.slurp:
+        src: "{{ sshd_main_config }}"
+      register: sshd_main_config_file
+
+    - name: Include SSH drop-ins before the global directives
+      ansible.builtin.lineinfile:
+        path: "{{ sshd_main_config }}"
+        line: "Include {{ sshd_dropin_glob }} # sunfoxcz.secure-sshd"
+        insertbefore: BOF
+        validate: "{{ sshd_binary }} -t -f %s"
+      when: >-
+        (sshd_main_config_file.content | b64decode)
+        | regex_search('(?ims)\A.*?(?=^[ \t]*Match[ \t]|\Z)')
+        is not search(sshd_include_pattern)
+      notify: "{{ sshd_dropin_notify }}"
+
+    - name: Remove SSH directives now managed by the drop-in
+      ansible.builtin.replace:
+        path: "{{ sshd_main_config }}"
+        after: '\A'
+        before: '(?:(?im:^[ \t]*Match(?:[ \t]|$))|\Z)'
+        regexp: '(?i)^[ \t]*(?:{{ sshd_dropin_directives }})\r?$\n?'
+        replace: ''
+        validate: "{{ sshd_binary }} -t -f %s"
+      notify: "{{ sshd_dropin_notify }}"

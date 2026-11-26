@@ -1,0 +1,46 @@
+---
+- name: Read algorithm defaults from the installed SSH daemon
+  ansible.builtin.command:
+    argv: "{{ [sshd_binary, '-T', '-f', '/dev/null'] + sshd_probe_host_key_arguments }}"
+  vars:
+    sshd_probe_host_key_arguments: >-
+      {{ sshd_key_types | select('in', sshd_allowed_key_types)
+      | map('regex_replace', '^', '-h' ~ sshd_key_directory ~ '/ssh_host_')
+      | map('regex_replace', '$', '_key') | list }}
+  changed_when: false
+  check_mode: false
+  register: sshd_daemon_defaults
+
+- name: Record the detected algorithms and the ordered profile selection
+  vars:
+    sshd_algorithm_line: >-
+      {{ sshd_daemon_defaults.stdout_lines
+      | select('match', '^' ~ (sshd_algorithm_directive | lower) ~ '\s+\S')
+      | first | default('') }}
+    sshd_supported_group: >-
+      {{ sshd_algorithm_line.split() | last | default('')
+      | split(',') | reject('equalto', '') | list }}
+    sshd_enabled_group: >-
+      {{ sshd_available_settings[sshd_use_settings][sshd_algorithm_directive]
+      | select('in', sshd_supported_group) | list }}
+  ansible.builtin.set_fact:
+    sshd_supported_algorithms: >-
+      {{ sshd_supported_algorithms | default({}) | combine({sshd_algorithm_directive: sshd_supported_group}) }}
+    sshd_enabled_algorithms: >-
+      {{ sshd_enabled_algorithms | default({}) | combine({sshd_algorithm_directive: sshd_enabled_group}) }}
+  loop: "{{ sshd_algorithm_directives }}"
+  loop_control:
+    loop_var: sshd_algorithm_directive
+
+- name: Ensure the profile selects an algorithm for each SSH directive
+  ansible.builtin.assert:
+    that:
+      - sshd_enabled_algorithms[sshd_algorithm_directive] | length > 0
+    fail_msg: >-
+      SSH profile {{ sshd_use_settings }} has no {{ sshd_algorithm_directive }}
+      in common with the defaults of {{ sshd_binary }}.
+      Daemon defaults: {{ sshd_supported_algorithms[sshd_algorithm_directive] | join(', ') | default('none', true) }}.
+    quiet: true
+  loop: "{{ sshd_algorithm_directives }}"
+  loop_control:
+    loop_var: sshd_algorithm_directive

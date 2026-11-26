@@ -1,0 +1,9 @@
+{% for directive in sshd_algorithm_directives %}
+{{ directive }} {{ sshd_enabled_algorithms[directive] | join(',') }}
+{% endfor %}
+{% for key_type in sshd_key_types if key_type in sshd_allowed_key_types %}
+HostKey {{ sshd_key_directory }}/ssh_host_{{ key_type }}_key
+{% endfor %}
+{% if ansible_facts['os_family'] == 'Debian' %}
+DebianBanner no
+{% endif %}

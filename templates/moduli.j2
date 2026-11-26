@@ -1,0 +1,6 @@
+{%- for line in (sshd_moduli_file.content | b64decode).splitlines(true) -%}
+  {%- set fields = line.split() -%}
+  {%- if fields | length < 5 or fields[0].startswith('#') or fields[4] is not match('^[0-9]+$') or fields[4] | int >= sshd_moduli_min_size | int -%}
+    {{ line }}
+  {%- endif -%}
+{%- endfor -%}
