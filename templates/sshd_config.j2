@@ -1,3 +1,4 @@
+{{ ansible_managed | default('Ansible managed') | comment(prefix='', postfix='') | trim }}
 {% for directive in sshd_algorithm_directives %}
 {{ directive }} {{ sshd_enabled_algorithms[directive] | join(',') }}
 {% endfor %}

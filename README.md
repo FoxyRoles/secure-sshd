@@ -5,6 +5,8 @@ Diffie-Hellman moduli, and hiding Debian version information in the SSH banner.
 
 ### Requirements
 
+The role requires `ansible-core` 2.19 or newer.
+
 The role requires a running OpenSSH server with host keys. Run with privileges
 to modify the SSH configuration and restart the `ssh` service. Each group in
 the chosen profile must include an algorithm enabled by default on the
